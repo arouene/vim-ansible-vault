@@ -22,6 +22,12 @@ check "var executable"      "let g:ansible_vault_password_file='/root/pwscript'"
 printf '[defaults]\nvault_password_file=/root/pwscript\n' > /root/ansible.cfg
 ANSIBLE_CONFIG=/root/ansible.cfg check "ansible.cfg only" "let x=1"
 ANSIBLE_VAULT_PASSWORD_FILE=/root/pw check "env password file" "let x=1"
+# stderr of ansible-vault (eg. Python warnings) must not end up in the buffer
+mkdir -p /root/noisy
+printf '#!/bin/sh\necho "noisy warning" >&2\nexec %s "$@"\n' "$(command -v ansible-vault)" > /root/noisy/ansible-vault
+chmod +x /root/noisy/ansible-vault
+PATH=/root/noisy:$PATH ANSIBLE_VAULT_PASSWORD_FILE=/root/pw check "stderr kept out" "let x=1"
+! grep -q 'noisy warning' enc.yml || { echo "FAIL stderr in buffer"; fail=1; }
 export ANSIBLE_VAULT_IDENTITY_LIST=foo@/root/foo,bar@/root/bar ANSIBLE_VAULT_ENCRYPT_IDENTITY=bar
 check "vault identities"    "let x=1"
 grep -q 'AES256;bar' enc.yml || { echo "FAIL identity bar not used"; fail=1; }

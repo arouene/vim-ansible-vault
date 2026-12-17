@@ -24,6 +24,25 @@ function! s:command(subcommand)
 	return 'ansible-vault ' . a:subcommand . ' --vault-password-file ' . shellescape(pwfile)
 endfunction
 
+" Run cmd with input on stdin and return [stdout, stderr, exit code].
+" system() merges stderr into its result, so stderr goes to a temporary
+" file: warnings printed by ansible-vault must not end up in the buffer.
+function! s:run(cmd, input)
+	let errfile = tempname()
+	let out = system(a:cmd . ' 2>' . shellescape(errfile), a:input)
+	let code = v:shell_error
+	let err = filereadable(errfile) ? join(readfile(errfile), "\n") : ''
+	call delete(errfile)
+	return [out, err, code]
+endfunction
+
+" Show a possibly multiline message, one line per echomsg
+function! s:error(msg)
+	for line in split(a:msg, "\n")
+		echomsg line
+	endfor
+endfunction
+
 " Check if ansible-vault can be found and executed
 function! s:checkAnsibleVault()
 	if !executable('ansible-vault')
@@ -74,9 +93,9 @@ function! s:encrypt(value)
 	if cmd == ''
 		return ''
 	endif
-	let result = system(cmd, value)
-	if v:shell_error || match(result, '^ERROR! ') != -1
-		echomsg result
+	let [result, err, code] = s:run(cmd, value)
+	if code
+		call s:error(err != '' ? err : result)
 		return ''
 	endif
 	return result
@@ -88,9 +107,9 @@ function! s:decrypt(value)
 	if cmd == ''
 		return -1
 	endif
-	let result = system(cmd, a:value)
-	if match(result, '^ERROR! ') != -1
-		echomsg result
+	let [result, err, code] = s:run(cmd, a:value)
+	if code
+		call s:error(err != '' ? err : result)
 		return -1
 	endif
 	return result
